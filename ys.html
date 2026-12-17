@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-inspector-id="html:196e596a:0">
+<head data-inspector-id="html:196e596a:1"><script id="ccm-html-header-ssr-bootstrap">(function parentBootstrap(material, options) {
+  if (window.__CCM_HEADER_SSR__ || document.getElementById('miaoda-html-comment')) {
+    return;
+  }
+  const mobile = /\b(Android|iOS|iPadOS|iPhone|iPad|iPod|HarmonyOS|Mobile)\b/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent));
+  const frame = document.createElement('iframe');
+  frame.id = 'miaoda-html-comment';
+  frame.title = '评论';
+  frame.allow = 'clipboard-write; clipboard-read';
+  frame.referrerPolicy = 'no-referrer';
+  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:transparent;z-index:2147482000;clip-path:inset(100%);color-scheme:light';
+  // Appended without moving or rewriting any user nodes, even before body.
+  frame.src = options.src;
+  document.documentElement.appendChild(frame);
+  if (mobile) {
+    return;
+  }
+  const page = document.documentElement;
+  const originalPadding = page.style.getPropertyValue('padding-top');
+  const originalPriority = page.style.getPropertyPriority('padding-top');
+  const originalBoxSizing = page.style.getPropertyValue('box-sizing');
+  const originalBoxSizingPriority = page.style.getPropertyPriority('box-sizing');
+  let nativePadding = getComputedStyle(page).paddingTop;
+  const COLLAPSED_STORAGE_KEY = 'ccm.html-header.collapsed.v1';
+  function readSavedCollapsed() {
+    try {
+      const saved = window.localStorage && window.localStorage.getItem(COLLAPSED_STORAGE_KEY);
+      return saved === '1' ? true : saved === '0' ? false : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  function writeSavedCollapsed(value) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem(COLLAPSED_STORAGE_KEY, value ? '1' : '0');
+      }
+    } catch {
+      /* Ignore storage access errors in restricted browsing modes. */
+    }
+  }
+  const defaultCollapsed = options.collapsed !== false;
+  const savedCollapsed = defaultCollapsed ? undefined : readSavedCollapsed();
+  let collapsed = savedCollapsed !== undefined ? savedCollapsed : defaultCollapsed;
+  let touched = savedCollapsed !== undefined;
+  let userTouched = false;
+  let active = true;
+  let transferred = false;
+  const host = document.createElement('div');
+  host.id = 'ccm-html-header-ssr';
+  host.setAttribute('data-miaoda-overlay', '');
+  host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147482100;pointer-events:none';
+  const shadow = host.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = ':host{all:initial}*{box-sizing:border-box}' + material.css;
+  shadow.appendChild(style);
+  const template = document.createElement('template');
+  template.innerHTML = material.markup;
+  shadow.appendChild(template.content.cloneNode(true));
+  const root = shadow.querySelector('.ccm-header-shell');
+  const header = shadow.querySelector('.ccm-header');
+  const restore = shadow.querySelector('[data-header-restore]');
+  const surface = options.surface === 'feishu' || options.surface === 'doubao'
+    ? options.surface
+    : location.hostname.toLowerCase().endsWith('.feishu.link') ? 'feishu' : 'doubao';
+  root.setAttribute('data-surface', surface);
+  let initialTheme = (page.getAttribute('data-theme') || '').toLowerCase();
+  if (initialTheme !== 'dark' && initialTheme !== 'light') {
+    try {
+      const prefKey = `ccm.html-header.presentation.v1:${location.origin}${location.pathname}`;
+      const savedPref = window.sessionStorage && window.sessionStorage.getItem(prefKey);
+      const parsedPref = savedPref && savedPref.length <= 1024 ? JSON.parse(savedPref) : null;
+      if (parsedPref && parsedPref.version === 1 && (parsedPref.mode === 'dark' || parsedPref.mode === 'light')) {
+        initialTheme = parsedPref.mode;
+      }
+    } catch {
+      /* Ignore storage access errors in restricted browsing modes. */
+    }
+  }
+  if (initialTheme === 'dark' || initialTheme === 'light') {
+    root.setAttribute('data-theme', initialTheme);
+  }
+  const chinese = navigator.language.toLowerCase().startsWith('zh');
+  const t = key => material.wording[key][chinese ? 0 : 1];
+  shadow.querySelector('.ccm-header-title').textContent = options.title || t('webpage');
+  restore.setAttribute('aria-label', t('restore'));
+  const brand = shadow.querySelector('.ccm-header-watermark-brand');
+  if (chinese) {
+    const image = document.createElement('img');
+    image.src = material.watermarkImage;
+    image.alt = t('watermark');
+    brand.appendChild(image);
+  } else {
+    brand.textContent = t('watermark');
+  }
+  function restoreProperty(name, value, priority) {
+    if (value) {
+      page.style.setProperty(name, value, priority);
+    } else {
+      page.style.removeProperty(name);
+    }
+  }
+  function reserve() {
+    if (transferred) {
+      return;
+    }
+    if (collapsed) {
+      restoreProperty('padding-top', originalPadding, originalPriority);
+      restoreProperty('box-sizing', originalBoxSizing, originalBoxSizingPriority);
+    } else {
+      page.style.setProperty('padding-top', `calc(${nativePadding} + 64px)`, 'important');
+      page.style.setProperty('box-sizing', 'border-box', 'important');
+    }
+  }
+  function publishState() {
+    frame.contentWindow?.postMessage(
+      {
+        type: 'ccm-header-state',
+        version: 1,
+        collapsed,
+        touched,
+        persisted: !userTouched && touched,
+        userAction: userTouched,
+      },
+      options.origin,
+    );
+  }
+  function setCollapsed(value, userAction) {
+    if (!active) {
+      return;
+    }
+    collapsed = value;
+    if (userAction) {
+      touched = true;
+      userTouched = true;
+      if (!defaultCollapsed) {
+        writeSavedCollapsed(collapsed);
+      }
+      root.toggleAttribute('data-header-no-transition', false);
+    }
+    root.toggleAttribute('data-header-collapsed', collapsed);
+    header.hidden = collapsed;
+    restore.hidden = !collapsed;
+    reserve();
+    publishState();
+  }
+  function onEscape(event) {
+    if (event.key === 'Escape' && !event.defaultPrevented && collapsed) {
+      setCollapsed(false, true);
+    }
+  }
+  function onMessage(event) {
+    if (event.source !== frame.contentWindow || event.origin !== options.origin) {
+      return;
+    }
+    if (event.data?.type === 'ccm-header-ready' && event.data.version === 1) {
+      publishState();
+    }
+    if (event.data?.channel === 'ccm-comment-bootstrap' && event.data.type === 'error') {
+      release(false);
+    }
+  }
+  function captureNative() {
+    if (!active) {
+      return;
+    }
+    // Author CSS and the parsed html inline style are now present. Remove our
+    // own override only within this task, so no intermediate frame is painted.
+    restoreProperty('padding-top', originalPadding, originalPriority);
+    nativePadding = getComputedStyle(page).paddingTop;
+    reserve();
+  }
+  function stop() {
+    active = false;
+    clearTimeout(timer);
+    document.removeEventListener('keydown', onEscape);
+    document.removeEventListener('DOMContentLoaded', captureNative);
+    window.removeEventListener('message', onMessage);
+    host.remove();
+    if (window.__CCM_HEADER_SSR__ === coordinator) {
+      delete window.__CCM_HEADER_SSR__;
+    }
+  }
+  function release(transfer) {
+    const state = { version: 1, collapsed, touched, height: collapsed ? 0 : 64,
+      originalPadding, originalPriority, nativePadding, originalBoxSizing, originalBoxSizingPriority,
+      title: options.title || t('webpage') };
+    if (active) {
+      if (transfer) {
+        transferred = true;
+        root.toggleAttribute('data-header-handing-off', true);
+        document.removeEventListener('DOMContentLoaded', captureNative);
+      } else {
+        stop();
+        restoreProperty('padding-top', originalPadding, originalPriority);
+        restoreProperty('box-sizing', originalBoxSizing, originalBoxSizingPriority);
+      }
+    }
+    return state;
+  }
+  const coordinator = {
+    version: 1,
+    getState: () => ({ active, transferred, collapsed, touched, userAction: userTouched, height: collapsed ? 0 : 64 }),
+    takeOver: () => release(true),
+    completeTakeOver: () => {
+      if (active) {
+        stop();
+      }
+    },
+    release: () => release(false),
+  };
+  window.__CCM_HEADER_SSR__ = coordinator;
+  restore.addEventListener('click', () => setCollapsed(false, true));
+  document.addEventListener('keydown', onEscape);
+  document.addEventListener('DOMContentLoaded', captureNative, { once: true });
+  window.addEventListener('message', onMessage);
+  root.toggleAttribute('data-header-no-transition', true);
+  document.documentElement.appendChild(host);
+  setCollapsed(collapsed, false);
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      if (active) {
+        root.toggleAttribute('data-header-no-transition', false);
+      }
+    });
+  }
+  const timer = window.setTimeout(() => release(false), 30000);
+  performance.mark('ccm-html-header-ssr-visible');
+})({"version":1,"sources":["src/header/ssr-style.css","src/header/restore-icon.ts","src/header/i18n.ts","src/header/watermark.ts"],"sourceHash":"37d2463a4f486e5c6d606affb8e881ae847dcfc333c150634f5258044a0034e7","css":"/* Public first-frame Header skeleton, restore control, and watermark styles. */\n.ccm-header-shell {\n  --ccm-header-bg: #fff;\n  --ccm-header-text: #1f2329;\n  --ccm-header-subtext: #646a73;\n  --ccm-header-icon: #8f959e;\n  --ccm-header-border: #dee0e3;\n  --ccm-header-hover: rgba(31, 35, 41, 8%);\n  --ccm-header-shadow: 0 4px 8px -8px rgba(31, 35, 41, 6%), 0 6px 12px rgba(31, 35, 41, 4%),\n    0 8px 24px 8px rgba(31, 35, 41, 4%);\n\n  position: fixed;\n  z-index: 100;\n  inset: 0;\n  pointer-events: none;\n  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;\n  color: var(--ccm-header-text);\n}\n\n@media (prefers-color-scheme: dark) {\n  .ccm-header-shell {\n    --ccm-header-bg: #1a1a1a;\n    --ccm-header-text: #ebebeb;\n    --ccm-header-subtext: #a6a6a6;\n    --ccm-header-icon: #ebebeb;\n    --ccm-header-border: rgba(235, 235, 235, 15%);\n    --ccm-header-hover: rgba(235, 235, 235, 8%);\n  }\n}\n\n.ccm-header-shell [hidden] {\n  display: none !important;\n}\n\n.ccm-header-shell button {\n  font: inherit;\n  color: inherit;\n  cursor: pointer;\n  border: 0;\n  background: none;\n  box-sizing: border-box;\n}\n\n.ccm-header-shell button:focus-visible {\n  outline: 2px solid #1456f0;\n  outline-offset: 2px;\n}\n\n.ccm-header-shell svg {\n  width: 18px;\n  height: 18px;\n  fill: none;\n  stroke: currentcolor;\n  stroke-width: 1.7;\n  stroke-linecap: round;\n  stroke-linejoin: round;\n}\n\n.ccm-header {\n  height: 64px;\n  box-sizing: border-box;\n  border-bottom: 0.5px solid var(--ccm-header-border);\n  background: var(--ccm-header-bg);\n  pointer-events: auto;\n  transform: translateY(0);\n  opacity: 1;\n  visibility: visible;\n  transition:\n    transform 240ms cubic-bezier(0.4, 0, 0.2, 1),\n    visibility 0s linear 0s;\n}\n\n.ccm-header-shell[data-header-collapsed] .ccm-header,\n.ccm-header-shell .ccm-header[hidden] {\n  display: block !important;\n  transform: translateY(-100%);\n  opacity: 1;\n  visibility: hidden;\n  pointer-events: none;\n  transition:\n    transform 240ms cubic-bezier(0.4, 0, 0.2, 1),\n    visibility 0s linear 240ms;\n}\n\n.ccm-header-shell[data-header-ssr][data-header-collapsed] .ccm-header,\n.ccm-header-shell[data-header-ssr] .ccm-header[hidden] {\n  display: grid !important;\n}\n\n.ccm-header-shell[data-header-no-transition] .ccm-header {\n  transition: none !important;\n}\n\n.ccm-header-shell:not([data-header-collapsed]) ~ #ccm-comment-root {\n  top: 64px;\n  height: calc(100% - 64px);\n}\n\n.ccm-header-shell[data-header-collapsed] ~ #ccm-comment-root {\n  top: 0;\n  height: 100%;\n}\n\n.ccm-header-main {\n  height: 40px;\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 4px 20px 0;\n  box-sizing: border-box;\n}\n\n.ccm-header-title-group {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  flex: 1;\n}\n\n.ccm-header-title {\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  font-weight: 500;\n}\n\n.ccm-header-actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-shrink: 0;\n}\n\n.ccm-header-icon-button {\n  width: 32px;\n  height: 32px;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0;\n  border-radius: 6px;\n}\n\n.ccm-header-icon-button svg {\n  fill: currentcolor;\n  stroke: none;\n}\n\n.ccm-header-icon-button:hover {\n  background: var(--ccm-header-hover);\n}\n\n.ccm-header-details {\n  padding: 0 20px;\n  height: 23px;\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  font-size: 12px;\n  color: var(--ccm-header-subtext);\n}\n\n.ccm-header-restore {\n  position: fixed;\n  top: 0;\n  left: 50%;\n  transform: translateX(-50%);\n  width: 50px;\n  height: 20px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 0 0 8px 8px;\n  background: var(--ccm-header-bg) !important;\n  color: var(--ccm-header-icon);\n  border: 0.5px solid var(--ccm-header-border) !important;\n  border-top: 0 !important;\n  box-shadow: var(--ccm-header-shadow);\n  pointer-events: auto;\n}\n\n.ccm-header-restore svg {\n  width: 12px;\n  height: 12px;\n  fill: currentcolor;\n  stroke: none;\n}\n\n.ccm-header-watermark {\n  position: fixed;\n  bottom: 20px;\n  right: 20px;\n  height: 24px;\n  border-radius: 6px;\n  display: flex;\n  align-items: center;\n  background: rgba(77, 77, 77, 70%);\n  color: #fff;\n  pointer-events: auto;\n  box-shadow: none;\n}\n\n.ccm-header-watermark-brand {\n  display: flex;\n  align-items: center;\n  padding: 0 8px;\n  height: 24px;\n  color: #fff;\n  white-space: nowrap;\n  font-size: 12px !important;\n  font-weight: 400;\n  line-height: 12px;\n}\n\n.ccm-header-watermark-brand img {\n  display: block;\n  width: auto;\n  height: 12px;\n  max-width: none;\n}\n\n.ccm-header-shell[data-header-ssr] {\n  --ccm-header-sk-base: rgba(31, 35, 41, 7%);\n  --ccm-header-sk-highlight: rgba(31, 35, 41, 13%);\n}\n\n@media (prefers-color-scheme: dark) {\n  .ccm-header-shell[data-header-ssr] {\n    --ccm-header-sk-base: rgba(235, 235, 235, 9%);\n    --ccm-header-sk-highlight: rgba(235, 235, 235, 16%);\n  }\n}\n\n.ccm-header-shell[data-header-ssr][data-theme='dark'] {\n  --ccm-header-bg: #1a1a1a;\n  --ccm-header-text: #ebebeb;\n  --ccm-header-subtext: #a6a6a6;\n  --ccm-header-icon: #ebebeb;\n  --ccm-header-border: rgba(235, 235, 235, 15%);\n  --ccm-header-hover: rgba(235, 235, 235, 8%);\n  --ccm-header-sk-base: rgba(235, 235, 235, 9%);\n  --ccm-header-sk-highlight: rgba(235, 235, 235, 16%);\n}\n\n.ccm-header-shell[data-header-ssr][data-theme='light'] {\n  --ccm-header-bg: #fff;\n  --ccm-header-text: #1f2329;\n  --ccm-header-subtext: #646a73;\n  --ccm-header-icon: #8f959e;\n  --ccm-header-border: #dee0e3;\n  --ccm-header-hover: rgba(31, 35, 41, 8%);\n  --ccm-header-sk-base: rgba(31, 35, 41, 7%);\n  --ccm-header-sk-highlight: rgba(31, 35, 41, 13%);\n}\n\n.ccm-header-shell[data-header-handing-off],\n.ccm-header-shell[data-header-handing-off] * {\n  pointer-events: none !important;\n}\n\n@keyframes ccm-header-sk-shimmer {\n  0% {\n    background-position: 100% 0;\n  }\n\n  100% {\n    background-position: -100% 0;\n  }\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  grid-template-rows: 26px 18px;\n  align-items: center;\n  gap: 4px 12px;\n  padding: 8px 20px;\n}\n\n.ccm-header-shell[data-header-ssr][data-surface='feishu'] .ccm-header {\n  grid-template-columns: auto minmax(0, 1fr) auto;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-main {\n  display: contents;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-skeleton-home {\n  display: none;\n  align-items: center;\n  gap: 12px;\n  grid-column: 1;\n  grid-row: 1 / 3;\n  align-self: center;\n}\n\n.ccm-header-shell[data-header-ssr][data-surface='feishu'] .ccm-header-skeleton-home {\n  display: flex;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-title-group {\n  grid-column: 1;\n  grid-row: 1;\n  overflow: hidden;\n}\n\n.ccm-header-shell[data-header-ssr][data-surface='feishu'] .ccm-header-title-group {\n  grid-column: 2;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-title {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-details {\n  grid-column: 1;\n  grid-row: 2;\n  height: auto;\n  padding: 0;\n  gap: 10px;\n  min-width: 0;\n  overflow: hidden;\n}\n\n.ccm-header-shell[data-header-ssr][data-surface='feishu'] .ccm-header-details {\n  grid-column: 2;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-actions {\n  grid-column: 2;\n  grid-row: 1 / 3;\n  align-self: center;\n}\n\n.ccm-header-shell[data-header-ssr][data-surface='feishu'] .ccm-header-actions {\n  grid-column: 3;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-icon-button {\n  width: 28px;\n  height: 28px;\n  color: var(--ccm-header-subtext);\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-sk {\n  display: inline-block;\n  flex-shrink: 0;\n  border-radius: 4px;\n  background: linear-gradient(\n    90deg,\n    var(--ccm-header-sk-base) 25%,\n    var(--ccm-header-sk-highlight) 50%,\n    var(--ccm-header-sk-base) 75%\n  );\n  background-size: 200% 100%;\n  animation: ccm-header-sk-shimmer 1.4s ease-in-out infinite;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-sk-home {\n  width: 24px;\n  height: 24px;\n  border-radius: 6px;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-sk-tenant {\n  width: 60px;\n  height: 14px;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-sk-title {\n  width: 168px;\n  max-width: 36vw;\n  height: 16px;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-sk-mini {\n  width: 16px;\n  height: 16px;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-sk-meta-sm {\n  width: 54px;\n  height: 12px;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-sk-meta-md {\n  width: 112px;\n  height: 12px;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-sk-meta-lg {\n  width: 152px;\n  height: 12px;\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-sk-divider {\n  display: inline-block;\n  flex-shrink: 0;\n  width: 1px;\n  height: 16px;\n  background: var(--ccm-header-border);\n}\n\n.ccm-header-shell[data-header-ssr] .ccm-header-sk-feishu-only {\n  display: none;\n}\n\n.ccm-header-shell[data-header-ssr][data-surface='feishu'] .ccm-header-sk-feishu-only {\n  display: inline-block;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .ccm-header,\n  .ccm-header-shell[data-header-collapsed] .ccm-header,\n  .ccm-header-shell .ccm-header[hidden],\n  .ccm-header-shell[data-header-ssr] .ccm-header-sk {\n    transition: none;\n    animation: none;\n  }\n}\n\n@media (max-width: 768px) {\n  .ccm-header-shell[data-header-ssr] .ccm-header {\n    padding: 8px 12px;\n  }\n\n  .ccm-header-shell[data-header-ssr] .ccm-header-sk-hide-compact {\n    display: none !important;\n  }\n}\n","markup":"\u003cdiv class=\"ccm-header-shell\" data-header-collapsed data-header-ssr>\u003cheader class=\"ccm-header\" aria-busy=\"true\">\u003cdiv class=\"ccm-header-main\">\u003cdiv class=\"ccm-header-skeleton-home\" aria-hidden=\"true\">\u003cspan class=\"ccm-header-sk ccm-header-sk-home\">\u003c/span>\u003cspan class=\"ccm-header-sk-divider\">\u003c/span>\u003c/div>\u003cdiv class=\"ccm-header-title-group\">\u003cspan class=\"ccm-header-title\">\u003c/span>\u003cspan class=\"ccm-header-sk ccm-header-sk-tenant\" aria-hidden=\"true\">\u003c/span>\u003cspan class=\"ccm-header-sk ccm-header-sk-title\" aria-hidden=\"true\">\u003c/span>\u003cspan class=\"ccm-header-sk ccm-header-sk-mini\" aria-hidden=\"true\">\u003c/span>\u003cspan class=\"ccm-header-sk ccm-header-sk-mini ccm-header-sk-feishu-only\" aria-hidden=\"true\">\u003c/span>\u003c/div>\u003cnav class=\"ccm-header-actions\">\u003c/nav>\u003c/div>\u003cdiv class=\"ccm-header-details\" aria-hidden=\"true\">\u003cspan class=\"ccm-header-sk ccm-header-sk-meta-sm\">\u003c/span>\u003cspan class=\"ccm-header-sk ccm-header-sk-meta-md\">\u003c/span>\u003cspan class=\"ccm-header-sk ccm-header-sk-meta-lg ccm-header-sk-hide-compact\">\u003c/span>\u003c/div>\u003c/header>\u003cbutton type=\"button\" class=\"ccm-header-restore\" data-header-restore>\u003csvg viewBox=\"0 0 24 24\" aria-hidden=\"true\">\u003cpath d=\"M2.293 7.707a1 1 0 0 1 1.414 0L12 16l8.293-8.293a1 1 0 1 1 1.414 1.414l-8.293 8.293a2 2 0 0 1-2.828 0L2.293 9.121a1 1 0 0 1 0-1.414Z\">\u003c/path>\u003c/svg>\u003c/button>\u003cdiv class=\"ccm-header-watermark\">\u003cspan class=\"ccm-header-watermark-brand\">\u003c/span>\u003c/div>\u003c/div>","wording":{"webpage":["网页","Webpage"],"fullScreen":["全屏","Full screen"],"restore":["显示工具栏","Show toolbar"],"watermark":["豆包 AI 生成","Generated by Doubao AI"]},"watermarkImage":"https://lf3-static.bytednsdoc.com/obj/eden-cn/LMfspH/ljhwZthlaukjlkulzlp/miaoda-ui/Doubao_watermark_aigc.svg"},{"src":"https://comment.doubao.link/iframe","origin":"https://comment.doubao.link","title":"yishi","collapsed":true,"surface":"doubao"});</script><base href="/app/app_17m54befcam/"><script src="https://lf3-short.ibytedapm.com/slardar/fe/sdk-web/browser.cn.js" crossorigin="anonymous"></script><script>if(window.Slardar){Slardar("context.merge",{app_id:"app_17m54befcam",user_id:"",tenant_id:"6044642722",app_type:"9",arch_type:"4"});Slardar("init",{bid:"flow_web",env:"cn-release-production-samantha"});Slardar("start")}</script><script>(function(e,t){e.LogAnalyticsObject=t;if(!e[t]){function c(){c.q.push(arguments)}c.q=[];e[t]=c}e[t].l=+new Date})(window,"collectEvent");var s=document.createElement("script");s.src="https://lf3-cdn-tos.bytescm.com/obj/static/log-sdk/collect/5.1/collect.js";s.crossOrigin="anonymous";s.async=true;s.onerror=function(){console.warn("Failed to load Tea script")};document.head.appendChild(s)</script><script>window.appId="app_17m54befcam";window.userId="";window.tenantId="6044642722";window.csrfToken="7f01c5f289a4476bc9bbae1eb3c875c27195a72b61b06d7d7e8ada34a2f69459";window.appEnv="runtime";window.__teaChannelDomain__="https://mcs-bd.feishu.cn";window.__miaodaCommentIframeOrigin__="https://comment.doubao.link";globalThis.CLIENT_BASE_PATH="/app/app_17m54befcam";globalThis.ENVIRONMENT="online"</script><script>"use strict";var MiaodaRuntime=(()=>{var Ne=Object.create;var M=Object.defineProperty;var Fe=Object.getOwnPropertyDescriptor;var He=Object.getOwnPropertyNames;var xe=Object.getPrototypeOf,Oe=Object.prototype.hasOwnProperty;var D=(t,e)=>()=>(e||t((e={exports:{}}).exports,e),e.exports),G=(t,e)=>{for(var o in e)M(t,o,{get:e[o],enumerable:!0})},Q=(t,e,o,h)=>{if(e&&typeof e=="object"||typeof e=="function")for(let l of He(e))!Oe.call(t,l)&&l!==o&&M(t,l,{get:()=>e[l],enumerable:!(h=Fe(e,l))||h.enumerable});return t};var Z=(t,e,o)=>(o=t!=null?Ne(xe(t)):{},Q(e||!t||!t.__esModule?M(o,"default",{value:t,enumerable:!0}):o,t)),De=t=>Q(M({},"__esModule",{value:!0}),t);var ee=D((Y,B)=>{"use strict";(function(t){"use strict";function e(n,m){var r=(n&65535)+(m&65535),I=(n>>16)+(m>>16)+(r>>16);return I<<16|r&65535}function o(n,m){return n<<m|n>>>32-m}function h(n,m,r,I,k,S){return e(o(e(e(m,n),e(I,S)),k),r)}function l(n,m,r,I,k,S,E){return h(m&r|~m&I,n,m,k,S,E)}function p(n,m,r,I,k,S,E){return h(m&I|r&~I,n,m,k,S,E)}function f(n,m,r,I,k,S,E){return h(m^r^I,n,m,k,S,E)}function g(n,m,r,I,k,S,E){return h(r^(m|~I),n,m,k,S,E)}function v(n,m){n[m>>5]|=128<<m%32,n[(m+64>>>9<<4)+14]=m;var r,I,k,S,E,c=1732584193,s=-271733879,d=-1732584194,a=271733878;for(r=0;r<n.length;r+=16)I=c,k=s,S=d,E=a,c=l(c,s,d,a,n[r],7,-680876936),a=l(a,c,s,d,n[r+1],12,-389564586),d=l(d,a,c,s,n[r+2],17,606105819),s=l(s,d,a,c,n[r+3],22,-1044525330),c=l(c,s,d,a,n[r+4],7,-176418897),a=l(a,c,s,d,n[r+5],12,1200080426),d=l(d,a,c,s,n[r+6],17,-1473231341),s=l(s,d,a,c,n[r+7],22,-45705983),c=l(c,s,d,a,n[r+8],7,1770035416),a=l(a,c,s,d,n[r+9],12,-1958414417),d=l(d,a,c,s,n[r+10],17,-42063),s=l(s,d,a,c,n[r+11],22,-1990404162),c=l(c,s,d,a,n[r+12],7,1804603682),a=l(a,c,s,d,n[r+13],12,-40341101),d=l(d,a,c,s,n[r+14],17,-1502002290),s=l(s,d,a,c,n[r+15],22,1236535329),c=p(c,s,d,a,n[r+1],5,-165796510),a=p(a,c,s,d,n[r+6],9,-1069501632),d=p(d,a,c,s,n[r+11],14,643717713),s=p(s,d,a,c,n[r],20,-373897302),c=p(c,s,d,a,n[r+5],5,-701558691),a=p(a,c,s,d,n[r+10],9,38016083),d=p(d,a,c,s,n[r+15],14,-660478335),s=p(s,d,a,c,n[r+4],20,-405537848),c=p(c,s,d,a,n[r+9],5,568446438),a=p(a,c,s,d,n[r+14],9,-1019803690),d=p(d,a,c,s,n[r+3],14,-187363961),s=p(s,d,a,c,n[r+8],20,1163531501),c=p(c,s,d,a,n[r+13],5,-1444681467),a=p(a,c,s,d,n[r+2],9,-51403784),d=p(d,a,c,s,n[r+7],14,1735328473),s=p(s,d,a,c,n[r+12],20,-1926607734),c=f(c,s,d,a,n[r+5],4,-378558),a=f(a,c,s,d,n[r+8],11,-2022574463),d=f(d,a,c,s,n[r+11],16,1839030562),s=f(s,d,a,c,n[r+14],23,-35309556),c=f(c,s,d,a,n[r+1],4,-1530992060),a=f(a,c,s,d,n[r+4],11,1272893353),d=f(d,a,c,s,n[r+7],16,-155497632),s=f(s,d,a,c,n[r+10],23,-1094730640),c=f(c,s,d,a,n[r+13],4,681279174),a=f(a,c,s,d,n[r],11,-358537222),d=f(d,a,c,s,n[r+3],16,-722521979),s=f(s,d,a,c,n[r+6],23,76029189),c=f(c,s,d,a,n[r+9],4,-640364487),a=f(a,c,s,d,n[r+12],11,-421815835),d=f(d,a,c,s,n[r+15],16,530742520),s=f(s,d,a,c,n[r+2],23,-995338651),c=g(c,s,d,a,n[r],6,-198630844),a=g(a,c,s,d,n[r+7],10,1126891415),d=g(d,a,c,s,n[r+14],15,-1416354905),s=g(s,d,a,c,n[r+5],21,-57434055),c=g(c,s,d,a,n[r+12],6,1700485571),a=g(a,c,s,d,n[r+3],10,-1894986606),d=g(d,a,c,s,n[r+10],15,-1051523),s=g(s,d,a,c,n[r+1],21,-2054922799),c=g(c,s,d,a,n[r+8],6,1873313359),a=g(a,c,s,d,n[r+15],10,-30611744),d=g(d,a,c,s,n[r+6],15,-1560198380),s=g(s,d,a,c,n[r+13],21,1309151649),c=g(c,s,d,a,n[r+4],6,-145523070),a=g(a,c,s,d,n[r+11],10,-1120210379),d=g(d,a,c,s,n[r+2],15,718787259),s=g(s,d,a,c,n[r+9],21,-343485551),c=e(c,I),s=e(s,k),d=e(d,S),a=e(a,E);return[c,s,d,a]}function L(n){var m,r="",I=n.length*32;for(m=0;m<I;m+=8)r+=String.fromCharCode(n[m>>5]>>>m%32&255);return r}function w(n){var m,r=[];for(r[(n.length>>2)-1]=void 0,m=0;m<r.length;m+=1)r[m]=0;var I=n.length*8;for(m=0;m<I;m+=8)r[m>>5]|=(n.charCodeAt(m/8)&255)<<m%32;return r}function C(n){return L(v(w(n),n.length*8))}function T(n,m){var r,I=w(n),k=[],S=[],E;for(k[15]=S[15]=void 0,I.length>16&&(I=v(I,n.length*8)),r=0;r<16;r+=1)k[r]=I[r]^909522486,S[r]=I[r]^1549556828;return E=v(k.concat(w(m)),512+m.length*8),L(v(S.concat(E),640))}function _(n){var m="0123456789abcdef",r="",I,k;for(k=0;k<n.length;k+=1)I=n.charCodeAt(k),r+=m.charAt(I>>>4&15)+m.charAt(I&15);return r}function R(n){return unescape(encodeURIComponent(n))}function i(n){return C(R(n))}function u(n){return _(i(n))}function b(n,m){return T(R(n),R(m))}function y(n,m){return _(b(n,m))}function P(n,m,r){return m?r?b(m,n):y(m,n):r?i(n):u(n)}typeof define=="function"&&define.amd?define(function(){return P}):typeof B=="object"&&B.exports?B.exports=P:t.md5=P})(Y)});var ne=D((N,te)=>{"use strict";(function(t,e){typeof N=="object"?te.exports=N=e():typeof define=="function"&&define.amd?define([],e):t.CryptoJS=e()})(N,function(){var t=t||(function(e,o){var h=Object.create||(function(){function i(){}return function(u){var b;return i.prototype=u,b=new i,i.prototype=null,b}})(),l={},p=l.lib={},f=p.Base=(function(){return{extend:function(i){var u=h(this);return i&&u.mixIn(i),(!u.hasOwnProperty("init")||this.init===u.init)&&(u.init=function(){u.$super.init.apply(this,arguments)}),u.init.prototype=u,u.$super=this,u},create:function(){var i=this.extend();return i.init.apply(i,arguments),i},init:function(){},mixIn:function(i){for(var u in i)i.hasOwnProperty(u)&&(this[u]=i[u]);i.hasOwnProperty("toString")&&(this.toString=i.toString)},clone:function(){return this.init.prototype.extend(this)}}})(),g=p.WordArray=f.extend({init:function(i,u){i=this.words=i||[],u!=o?this.sigBytes=u:this.sigBytes=i.length*4},toString:function(i){return(i||L).stringify(this)},concat:function(i){var u=this.words,b=i.words,y=this.sigBytes,P=i.sigBytes;if(this.clamp(),y%4)for(var n=0;n<P;n++){var m=b[n>>>2]>>>24-n%4*8&255;u[y+n>>>2]|=m<<24-(y+n)%4*8}else for(var n=0;n<P;n+=4)u[y+n>>>2]=b[n>>>2];return this.sigBytes+=P,this},clamp:function(){var i=this.words,u=this.sigBytes;i[u>>>2]&=4294967295<<32-u%4*8,i.length=e.ceil(u/4)},clone:function(){var i=f.clone.call(this);return i.words=this.words.slice(0),i},random:function(i){for(var u=[],b=(function(r){var r=r,I=987654321,k=4294967295;return function(){I=36969*(I&65535)+(I>>16)&k,r=18e3*(r&65535)+(r>>16)&k;var S=(I<<16)+r&k;return S/=4294967296,S+=.5,S*(e.random()>.5?1:-1)}}),y=0,P;y<i;y+=4){var n=b((P||e.random())*4294967296);P=n()*987654071,u.push(n()*4294967296|0)}return new g.init(u,i)}}),v=l.enc={},L=v.Hex={stringify:function(i){for(var u=i.words,b=i.sigBytes,y=[],P=0;P<b;P++){var n=u[P>>>2]>>>24-P%4*8&255;y.push((n>>>4).toString(16)),y.push((n&15).toString(16))}return y.join("")},parse:function(i){for(var u=i.length,b=[],y=0;y<u;y+=2)b[y>>>3]|=parseInt(i.substr(y,2),16)<<24-y%8*4;return new g.init(b,u/2)}},w=v.Latin1={stringify:function(i){for(var u=i.words,b=i.sigBytes,y=[],P=0;P<b;P++){var n=u[P>>>2]>>>24-P%4*8&255;y.push(String.fromCharCode(n))}return y.join("")},parse:function(i){for(var u=i.length,b=[],y=0;y<u;y++)b[y>>>2]|=(i.charCodeAt(y)&255)<<24-y%4*8;return new g.init(b,u)}},C=v.Utf8={stringify:function(i){try{return decodeURIComponent(escape(w.stringify(i)))}catch{throw new Error("Malformed UTF-8 data")}},parse:function(i){return w.parse(unescape(encodeURIComponent(i)))}},T=p.BufferedBlockAlgorithm=f.extend({reset:function(){this._data=new g.init,this._nDataBytes=0},_append:function(i){typeof i=="string"&&(i=C.parse(i)),this._data.concat(i),this._nDataBytes+=i.sigBytes},_process:function(i){var u=this._data,b=u.words,y=u.sigBytes,P=this.blockSize,n=P*4,m=y/n;i?m=e.ceil(m):m=e.max((m|0)-this._minBufferSize,0);var r=m*P,I=e.min(r*4,y);if(r){for(var k=0;k<r;k+=P)this._doProcessBlock(b,k);var S=b.splice(0,r);u.sigBytes-=I}return new g.init(S,I)},clone:function(){var i=f.clone.call(this);return i._data=this._data.clone(),i},_minBufferSize:0}),_=p.Hasher=T.extend({cfg:f.extend(),init:function(i){this.cfg=this.cfg.extend(i),this.reset()},reset:function(){T.reset.call(this),this._doReset()},update:function(i){return this._append(i),this._process(),this},finalize:function(i){i&&this._append(i);var u=this._doFinalize();return u},blockSize:512/32,_createHelper:function(i){return function(u,b){return new i.init(b).finalize(u)}},_createHmacHelper:function(i){return function(u,b){return new R.HMAC.init(i,b).finalize(u)}}}),R=l.algo={};return l})(Math);return t})});var oe=D((F,re)=>{"use strict";(function(t,e){typeof F=="object"?re.exports=F=e(ne()):typeof define=="function"&&define.amd?define(["./core"],e):e(t.CryptoJS)})(F,function(t){return(function(){var e=t,o=e.lib,h=o.WordArray,l=o.Hasher,p=e.algo,f=[],g=p.SHA1=l.extend({_doReset:function(){this._hash=new h.init([1732584193,4023233417,2562383102,271733878,3285377520])},_doProcessBlock:function(v,L){for(var w=this._hash.words,C=w[0],T=w[1],_=w[2],R=w[3],i=w[4],u=0;u<80;u++){if(u<16)f[u]=v[L+u]|0;else{var b=f[u-3]^f[u-8]^f[u-14]^f[u-16];f[u]=b<<1|b>>>31}var y=(C<<5|C>>>27)+i+f[u];u<20?y+=(T&_|~T&R)+1518500249:u<40?y+=(T^_^R)+1859775393:u<60?y+=(T&_|T&R|_&R)-1894007588:y+=(T^_^R)-899497514,i=R,R=_,_=T<<30|T>>>2,T=C,C=y}w[0]=w[0]+C|0,w[1]=w[1]+T|0,w[2]=w[2]+_|0,w[3]=w[3]+R|0,w[4]=w[4]+i|0},_doFinalize:function(){var v=this._data,L=v.words,w=this._nDataBytes*8,C=v.sigBytes*8;return L[C>>>5]|=128<<24-C%32,L[(C+64>>>9<<4)+14]=Math.floor(w/4294967296),L[(C+64>>>9<<4)+15]=w,v.sigBytes=L.length*4,this._process(),this._hash},clone:function(){var v=l.clone.call(this);return v._hash=this._hash.clone(),v}});e.SHA1=l._createHelper(g),e.HmacSHA1=l._createHmacHelper(g)})(),t.SHA1})});var wt={};G(wt,{TrackKey:()=>V,comments:()=>O,name:()=>vt,reportTeaEvent:()=>j,version:()=>gt});var ue=Z(ee(),1),fe=Z(oe(),1);function A(){return window.appId||null}function U(){var o;let t="suda-csrf-token",e=document.cookie.split("; ");for(let h of e){let[l,p]=h.split("=");if(l===t)return decodeURIComponent(p)}return(o=window.csrfToken)!=null?o:null}function $(){let t=globalThis.CLIENT_BASE_PATH||"/";return/^\/app\/[^/]/.test(t)}function ie(){switch(globalThis.ENVIRONMENT){case"gray":return"PRE";case"online":return"ONLINE";default:return"BOE"}}function se(){return window.appEnv!=null?window.appEnv==="runtime":!0}function ae(){let t=navigator.userAgent,e=/(phone|pad|pod|iPhone|iPod|ios|iPad|Android|Mobile|BlackBerry|IEMobile|MQQBrowser|JUC|Fennec|wOSBrowser|BrowserNG|WebOS|Symbian|Windows Phone)/i.test(t),o=/iPad|Tab|Tablet/i.test(t)&&navigator.maxTouchPoints>1;return e||o}async function ce(){var h;let t=A();if(!t)return{code:1,msg:"appId is required",data:{}};let e=$()?`/app/${t}/__runtime__/api/v1/studio/lark/user_info`:`/spark/b/${t}/lark/user_info`;return await(await fetch(e,{headers:{"X-Suda-Csrf-Token":(h=U())!=null?h:""}})).json()}var V={VIEW:"aily_agent_artifact_page_view"},Ue="08a441",$e="42b91e";function de(t){let e=String(t);return(0,fe.default)(Ue+(0,ue.default)(e+$e)).toString()}var W=!1;async function We(){var p,f,g,v;let{data:t}=await ce(),{tenantID:e,userID:o}=t||{},h=o&&o!=="0"?de(o):void 0,l=e&&e!=="0"?de(e):void 0;(p=window.collectEvent)==null||p.call(window,"init",{app_id:788827,channel:"cn",disable_auto_pv:!1,enable_ab_test:!1,enable_debug:!1,enable_stay_duration:!0,reportTime:1e3}),(g=window.collectEvent)==null||g.call(window,"config",{user_unique_id:h,device_type:ae()?"mobile":"pc",evtParams:{open_from:(f=new URLSearchParams(window.location.search).get("open-from"))!=null?f:void 0,env:ie(),user_id:h,tenant_id:l}}),W=!0,(v=window.collectEvent)==null||v.call(window,"start")}async function j({trackKey:t,trackParams:e={}}){var o;try{W||(W=!0,await We()),(o=window.collectEvent)==null||o.call(window,t,e)}catch(h){console.error(h)}}function le(){return j({trackKey:V.VIEW,trackParams:{artifact_uid:A(),agent_id:"agent_miaoda",url:window.location.href}})}function pe(){if(typeof crypto!="undefined"&&crypto.getRandomValues){let e=new Uint8Array(8);return crypto.getRandomValues(e),Array.from(e).map(o=>o.toString(16).padStart(2,"0")).join("")}let t="";for(let e=0;e<16;e++)t+=Math.floor(Math.random()*16).toString(16);return t}var me="x_sdk_device_id";function Ve(){try{let t=localStorage.getItem(me);return t||(t=pe(),localStorage.setItem(me,t)),t}catch{return pe()}}function je(){let t=typeof navigator!="undefined"?navigator.userAgent:"";return t&&(/Android/i.test(t)&&/Mobile/i.test(t)||/iPhone|iPod/i.test(t)||/BlackBerry|IEMobile|Opera Mini/i.test(t))?"mobile":"desktop"}var ze="pageSessionID";function Je(){try{return new URLSearchParams(window.location.search).get(ze)||""}catch{return""}}function Xe(t={}){let e=t.pvId||Je();return{app_id:window.appId||"",tenant_id:window.tenantId||"",user_id:window.userId||"",did:Ve(),module:"app_web",app_env:"runtime",source_type:"user",device_type:je(),release_commit_id:window.__RELEASE_COMMIT_ID__||"",...e?{pv_id:e}:{}}}function he(t){let e=Math.round(t);if(!Number.isFinite(e))throw new RangeError(`toNanoString: \u975E\u6CD5\u65F6\u95F4\u6233 ${t}`);return typeof BigInt!="function"?e===0?"0":`${e}000000`:String(BigInt(e)*BigInt(1e6))}var Ke="1.0.2";function qe(t,e){let o=Xe(e),h=he(Date.now());return{metricsData:{resource:{attributes:{sdk_version:Ke,sdk_lang:"javascript",sdk_type:"client-frontend"}},metrics:[{name:"apaas_internal_metrics_pv_uv",description:"Count of page views",unit:"",scopeName:"apaas_internal_metrics_pv_uv",sum:{aggregationTemporality:1,isMonotonic:!0,dataPoints:t.map(l=>({attributes:{...o,url:l.url,path:l.path,referrer:l.referrer},startTimeUnixNano:he(l.timestampMs),timeUnixNano:h,asDouble:1}))}}]}}}function Ge(t,e,o={},h){if(e.length===0)return;let l;try{l=JSON.stringify(qe(e,h))}catch{return}try{fetch(t,{method:"POST",headers:{"Content-Type":"application/json","X-Suda-Csrf-Token":window.csrfToken||"",...o},body:l,keepalive:!0}).catch(()=>{})}catch{}}var z="__APAAS_PV_TRACKER_STARTED__";function Qe(){try{let t=window;return t[z]?!1:(t[z]=!0,!0)}catch{return!0}}function ge(){try{window[z]=!1}catch{}}var Ze=class ve{constructor(){this.started=!1,this.disposers=[],this.holdsPvReporting=!1,this.buffer=[]}static get instance(){return this._instance||(this._instance=new ve),this._instance}start(e){var o;if(!this.started&&Qe()){this.holdsPvReporting=!0,this.config=e,this.started=!0;try{this.listenRouteChanges(),this.registerLifecycleListeners();let h=(o=e.flushIntervalMs)!=null?o:1e4;this.flushTimer=setInterval(()=>this.flush(),h)}catch(h){throw this.started=!1,this.flushTimer&&(clearInterval(this.flushTimer),this.flushTimer=void 0),this.holdsPvReporting=!1,ge(),h}}}shutdown(){this.flush(),this.flushTimer&&(clearInterval(this.flushTimer),this.flushTimer=void 0),this.firstFlushTimer&&(clearTimeout(this.firstFlushTimer),this.firstFlushTimer=void 0),this.started=!1;for(let e of this.disposers.splice(0))try{e()}catch{}this.holdsPvReporting&&(this.holdsPvReporting=!1,ge())}pageKey(){let{origin:e,pathname:o,search:h}=window.location;return`${e}${o}${h}`}scheduleFirstFlush(){var e;let o=(e=this.config)==null?void 0:e.firstFlushDelayMs;o==null||this.firstFlushTimer||(this.firstFlushTimer=setTimeout(()=>this.flush(),o))}recordPv(){let e=this.pageKey();this.lastKey!==e&&(this.lastKey=e,this.buffer.push({url:window.location.href,path:window.location.pathname,referrer:document.referrer,timestampMs:Date.now()}),this.scheduleFirstFlush())}flush(){if(!this.config||this.buffer.length===0)return;let e=this.buffer.splice(0);Ge(this.config.collectorUrl,e,this.config.headers,{pvId:this.config.pvId})}listenRouteChanges(){this.recordPv();let e=()=>this.recordPv();window.addEventListener("popstate",e),this.disposers.push(()=>window.removeEventListener("popstate",e)),this.patchHistory("pushState"),this.patchHistory("replaceState")}patchHistory(e){let o=history[e],h=()=>this.recordPv();history[e]=function(...l){let p=o.apply(this,l);return h(),p},this.disposers.push(()=>{history[e]=o})}registerLifecycleListeners(){let e=()=>{document.visibilityState==="hidden"&&this.flush()};document.addEventListener("visibilitychange",e),this.disposers.push(()=>document.removeEventListener("visibilitychange",e));let o=()=>this.flush();window.addEventListener("pagehide",o),this.disposers.push(()=>window.removeEventListener("pagehide",o))}},we=Ze.instance;function ye(){var o;let t=(o=A())!=null?o:"",e=$()?`/app/${t}/__runtime__/api/v1/observability/metrics/collect`:`/spark/app/${t}/runtime/api/v1/observability/metrics/collect`;we.start({collectorUrl:e})}var Ye=/\bLark\//i;function _e(){var e,o,h,l;let t=window;return typeof((h=(o=(e=t.webkit)==null?void 0:e.messageHandlers)==null?void 0:o.invokeNative)==null?void 0:h.postMessage)=="function"||typeof((l=t.Lark_Bridge)==null?void 0:l.invokeNative)=="function"?!0:Ye.test(navigator.userAgent)}function be({messageIds:t,token:e,docType:o=113}){var g,v;if(t.length===0||!e)return!1;let h={apiName:"markMiaodaFeedMessagesRead",data:{__v2__:!0,messageIds:t.map(String),token:e,docType:o}},l=window,p=(v=(g=l.webkit)==null?void 0:g.messageHandlers)==null?void 0:v.invokeNative;if(p!=null&&p.postMessage)return p.postMessage(h),!0;let f=l.Lark_Bridge;return f!=null&&f.invokeNative?(f.invokeNative(JSON.stringify(h)),!0):!1}var et=113,tt="/app/",nt="/__runtime__/api/v1/devops/read_lark_messages";function rt(t){if(!t||typeof t!="object")return[];let{data:e}=t;return Array.isArray(e)?e.map(String):e&&Array.isArray(e.message_ids)?e.message_ids.map(String):[]}var Ie=!1;async function ot(t){var h;let e=await fetch(`${tt}${t}${nt}`,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-Suda-Csrf-Token":(h=U())!=null?h:""}});if(!e.ok)return[];let o=await e.json();return rt(o)}async function Se(){if(Ie||!_e())return;Ie=!0;let t=A();if(t)try{let e=await ot(t);if(!e.length)return;be({messageIds:e,token:t,docType:et})}catch{}}function Ee(){let t="inspector-id";document.addEventListener("DOMContentLoaded",()=>{let e=window.Babel;if(!e||!e.registerPlugin)return;let o=null,h=()=>{let p={},f=0;return document.querySelectorAll('script[type="text/babel"],script[type="text/jsx"]').forEach(g=>{let v=g.getAttribute("src");if(v){let L=v.split("?")[0],w=L.split("/").pop()||L;p[w]=w in p?"":L}else{f++;let L=f===1?"Inline Babel script":`Inline Babel script (${f})`;p[L]=g.getAttribute("data-filename")||`inline-${f-1}`}}),p};e.availablePlugins&&delete e.availablePlugins[t],e.registerPlugin(t,({types:p})=>({visitor:{JSXOpeningElement(f,g){let v=f.node;if(v.name&&v.name.type==="JSXMemberExpression")return;for(let y=0;y<v.attributes.length;y++){let P=v.attributes[y];if(P.type==="JSXAttribute"&&P.name&&P.name.name==="data-inspector-id")return}let L=g.file&&g.file.opts&&g.file.opts.filename||"?";o===null&&(o=h());let w=L.split("?")[0],C=w.split("/").pop()||w,T=o[L]||o[C]||w.replace(/^\/?[a-z][a-z0-9+.-]*:\/{1,2}[^/]+/i,"").replace(/^\/+/,"")||L,_=v.loc&&v.loc.start,R=_?_.line:0,i=_?_.column+1:0,u=v.name&&v.name.type==="JSXIdentifier"?v.name.name:T,b=`jsx:${T}:${u}:${R}:${i}`;v.attributes.push(p.jsxAttribute(p.jsxIdentifier("data-inspector-id"),p.stringLiteral(b)))}}}));let l="";try{let p=document.getElementById("__srcmap");if(p&&p.textContent){let f=JSON.parse(p.textContent),g=f==null?void 0:f.file;typeof g=="string"&&(l=g)}}catch{}document.querySelectorAll('script[type="text/babel"],script[type="text/jsx"]').forEach((p,f)=>{let g=p.getAttribute("data-plugins")||"";if(g.indexOf(t)<0&&p.setAttribute("data-plugins",g?`${g},${t}`:t),!p.hasAttribute("data-filename")){let v=l?`${l}#inline-${f}`:`inline-${f}`;p.setAttribute("data-filename",p.getAttribute("src")||v)}})})}var O={};G(O,{destroy:()=>ut,init:()=>X,version:()=>dt});var it=new Set(["https://comment.feishuapp.cn","https://comment.aiforce.cloud","https://comment.doubaoapps.com","https://comment.feishu.link","https://comment.feishuapp.com","https://comment.doubaowork.link","https://comment.doubao.link"]);function H(t,e){try{let o=new URL(t.src,document.URL);return!t.isConnected||t.hasAttribute("srcdoc")||!(e?o.origin===e:it.has(o.origin))||o.username||o.password?void 0:o}catch{return}}function x(){try{let t=window.__miaodaCommentIframeOrigin__;if(!t)return;let e=new URL(t);return e.protocol==="https:"&&!e.username&&!e.password&&e.origin===t?t:void 0}catch{return}}var ke="ccm-comment-bootstrap",st=x();function Ce(){return(t,e,o)=>{let h=H(t,st);return h?new Promise((l,p)=>{var C;let f=()=>{clearTimeout(w),window.removeEventListener("message",L),o.removeEventListener("abort",v)},g=T=>{f(),p(T)},v=()=>g(new Error("Comment session destroyed")),L=T=>{let _=T.data;if(T.source!==t.contentWindow||T.origin!==h.origin||(_==null?void 0:_.channel)!==ke||_.version!==1||_.type!=="waiting"||_.bootstrapSource===void 0)return;if(typeof _.bootstrapSource!="string"||!_.bootstrapSource.length||_.bootstrapSource.length>65536||typeof _.bootstrapVersion!="string"||!/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+(?:\.[a-zA-Z0-9]+)*)?$/.test(_.bootstrapVersion)||_.bootstrapVersion.length>64||typeof _.buildId!="string"||!_.buildId.length||_.buildId.length>128){g(new Error("Invalid comment bootstrap payload"));return}f();let R=window,i=R.CCMCommentBootstrap,u=document.createElement("script");e&&(u.nonce=e),u.textContent=_.bootstrapSource;try{R.CCMCommentBootstrap=void 0,document.head.appendChild(u);let b=R.CCMCommentBootstrap;if(!b||typeof b.init!="function"||b.version!==_.bootstrapVersion||b.buildId!==_.buildId)throw new Error("Comment bootstrap blocked or version/buildId mismatch");l(b)}catch(b){R.CCMCommentBootstrap=i,p(b)}finally{u.remove()}},w=setTimeout(()=>g(new Error("Comment bootstrap announcement timed out")),15e3);if(window.addEventListener("message",L),o.addEventListener("abort",v,{once:!0}),o.aborted){v();return}(C=t.contentWindow)==null||C.postMessage({channel:ke,version:1,type:"request-bootstrap"},h.origin)}):Promise.reject(new Error("Untrusted comment iframe"))}}function Pe(t){let e;function o(){e==null||e.session.destroy()}function h(l){let{iframe:p}=l;if(!(p instanceof HTMLIFrameElement))throw new Error("A comment iframe is required");if((e==null?void 0:e.iframe)===p)return e.session;o();let f=new AbortController,g,v=new Promise((C,T)=>{let _=()=>{i(),C()},R=()=>{i(),T(new Error("Comment session destroyed"))},i=()=>{document.removeEventListener("DOMContentLoaded",_),f.signal.removeEventListener("abort",R)};f.signal.addEventListener("abort",R,{once:!0}),document.readyState==="loading"?document.addEventListener("DOMContentLoaded",_,{once:!0}):_()}).then(async()=>{if(f.signal.aborted)throw new Error("Comment session destroyed");let C=await t(l,f.signal);if(g=C,f.signal.aborted)throw C.destroy(),new Error("Comment session destroyed");return C.ready}),L=C=>{C.persisted||w.destroy()},w={ready:v,destroy(){f.abort(),g==null||g.destroy(),window.removeEventListener("pagehide",L),(e==null?void 0:e.session)===w&&(e=void 0)}};return e={iframe:p,session:w},window.addEventListener("pagehide",L),v.catch(()=>w.destroy()),w}return{init:h,destroy:o}}var at=document.currentScript instanceof HTMLScriptElement?document.currentScript.nonce:void 0,Te="__miaodaCommentRuntime__",Re=window,ct=Ce(),Le,J=(Le=Re[Te])!=null?Le:Pe(async(t,e)=>{let o=await ct(t.iframe,t.nonce,e);if(e.aborted)throw new Error("Comment session destroyed");return o.init(t)});Re[Te]=J;var dt="alpha.20261125112151";function X({iframe:t,nonce:e=at}){return J.init({iframe:t,nonce:e})}var ut=J.destroy;function Ae(){let t=()=>{let e=document.getElementById("miaoda-html-comment");if(e instanceof HTMLIFrameElement)try{X({iframe:e}).ready.catch(o=>{console.warn("[MiaodaComments] initialization failed",o)})}catch(o){console.warn("[MiaodaComments] initialization failed",o)}};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",t,{once:!0}):t()}var ft=/^[MmLlHhVvCcSsQqTtAaZz0-9.,\- ]+$/,lt=/^app_[a-zA-Z0-9]+$/;function Me(t){return typeof t=="string"&&lt.test(t)?t:""}function pt(t,e){try{let o=new URL(String(t)),h=e?"https://accounts.doubao.com":"https://open.feishu.cn",l=e?"/authorize":"/open-apis/authen/v1/authorize";return o.protocol==="https:"&&!o.username&&!o.password&&o.origin===h&&o.pathname===l?o.href:""}catch{return""}}function mt(t){if(!t||typeof t!="object")return!1;let e=t;return[e.top,e.right,e.bottom,e.left].every(o=>typeof o=="number"&&Number.isFinite(o)&&o>=0)}function ht(t,e={}){var m,r,I,k;let o=H(t,e.trustedOrigin);if(!o)return()=>{};let h=(m=e.location)!=null?m:window.location,l=(r=e.fetch)!=null?r:window.fetch.bind(window),p=(I=e.navigate)!=null?I:(S=>window.location.assign(S)),f=Me((k=e.appId)!=null?k:window.appId),g=document.documentElement,v=g.style.getPropertyValue("overflow"),L=g.style.getPropertyPriority("overflow"),w=!1,C=!1,T=!1,_=!1,R=()=>{var S;(S=t.contentWindow)==null||S.postMessage({type:"ccm-share-init",pageUrl:h.href},o.origin)},i=S=>{S&&!w?(w=!0,g.style.setProperty("overflow","hidden")):!S&&w&&(w=!1,v?g.style.setProperty("overflow",v,L):g.style.removeProperty("overflow"))},u=async()=>{var s;if(C||!f)return;let S=h.hostname.toLowerCase(),E=S.endsWith(".doubao.link"),c=S.endsWith(".feishu.link");if(!(!E&&!c)){C=!0;try{let d=E?`${o.origin}/iframe/login?app_id=${encodeURIComponent(f)}&redirect_uri=${encodeURIComponent(h.href)}`:`/app/${encodeURIComponent(f)}/__runtime__/api/v1/account/login/url?acceptedPolicy=true&redirectURI=${encodeURIComponent(h.href)}`,a=await l(d,{credentials:"include",cache:"no-store"});if(!a.ok)throw new Error("LOGIN_URL_REQUEST_FAILED");let K=await a.json(),q=pt(K.status_code==="0"?(s=K.data)==null?void 0:s.loginURL:void 0,E);if(!q)throw new Error("INVALID_LOGIN_URL");p(q)}catch{C=!1}}},b=()=>{T||!f||(T=!0,p(`/app/${encodeURIComponent(f)}/runtime/page/logout?redirect=${encodeURIComponent(h.href)}`))},y=S=>{if(S.source!==t.contentWindow||S.origin!==o.origin)return;let E=S.data||{};if(E.version===1&&E.type==="ccm-share-login"){u();return}if(E.version===1&&E.type==="ccm-share-logout"){b();return}if(E.type==="ccm-share-ready"){R();return}if(E.type==="ccm-share-clip"){if(E.mode==="none")t.style.clipPath="none";else if(E.mode==="inset"&&mt(E.rect)){let{top:c,right:s,bottom:d,left:a}=E.rect;t.style.clipPath=`inset(${c}px ${s}px ${d}px ${a}px)`}else E.mode==="path"&&typeof E.path=="string"&&ft.test(E.path)&&(t.style.clipPath=`path("${E.path}")`);return}E.type==="ccm-share-scroll-lock"&&typeof E.locked=="boolean"&&i(E.locked)},P=()=>{_||(_=!0,t.removeEventListener("load",R),window.removeEventListener("message",y),window.removeEventListener("pagehide",n),i(!1))},n=S=>{S.persisted||P()};return t.addEventListener("load",R),window.addEventListener("message",y),window.addEventListener("pagehide",n),R(),P}function Be(t={}){let e=Me(window.appId),o=x();if(!e||!o)return()=>{};let h=!1,l=()=>{},p=()=>{if(h)return;let f=document.getElementById("miaoda-html-comment");f instanceof HTMLIFrameElement&&(l=ht(f,{...t,appId:e,trustedOrigin:o}))};return document.readyState==="loading"?document.addEventListener("DOMContentLoaded",p,{once:!0}):p(),()=>{h=!0,document.removeEventListener("DOMContentLoaded",p),l()}}var gt="alpha.20261125112151",vt="@lark-apaas/miaoda-coding-sdk";Ee();Be();se()&&(le(),ye());Se();Ae();return De(wt);})();
+</script><meta property="og:title" content="yishi"><meta property="og:image" content="https://lf3-static.bytednsdoc.com/obj/eden-cn/ylcylz_fsph_ryhs/ljhwZthlaukjlkulzlp/feisuda/avatar/2.svg"><link rel="icon" href="https://lf3-static.bytednsdoc.com/obj/eden-cn/ylcylz_fsph_ryhs/ljhwZthlaukjlkulzlp/feisuda/avatar/2.svg"><script type="application/json" id="__srcmap">{"gen":"196e596a","file":"index.html","entries":[]}</script>
+<meta charset="UTF-8" data-inspector-id="html:196e596a:2">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-inspector-id="html:196e596a:3">
+<title>易氏集团 | YI HOLDINGS</title>
+<link rel="preconnect" href="https://miaoda.feishu.cn" data-inspector-id="html:196e596a:4">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@400;600;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" data-inspector-id="html:196e596a:5">
+<style>
+:root{
+  --ink:#0a0b0d;
+  --ink-2:#101216;
+  --ink-3:#16191f;
+  --gold:#c9a253;
+  --gold-soft:#e2c88a;
+  --paper:#ece9e2;
+  --muted:#9a9a96;
+  --line:rgba(201,162,83,.18);
+  --serif:"Noto Serif SC",Songti SC,STSong,SimSun,serif;
+  --sans:"Noto Sans SC",PingFang SC,Microsoft YaHei,Helvetica Neue,Arial,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  background:var(--ink);
+  color:var(--paper);
+  font-family:var(--sans);
+  font-weight:300;
+  line-height:1.85;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+a{color:inherit;text-decoration:none}
+img,svg{display:block}
+::selection{background:var(--gold);color:#0a0b0d}
+
+/* ===== 滚动进度条 ===== */
+#progress{
+  position:fixed;top:0;left:0;height:2px;width:0;
+  background:linear-gradient(90deg,rgba(201,162,83,0),var(--gold));
+  z-index:200;
+}
+
+/* ===== 导航 ===== */
+header{
+  position:sticky;top:0;z-index:100;
+  backdrop-filter:blur(14px);
+  background:rgba(10,11,13,.72);
+  border-bottom:1px solid rgba(255,255,255,.06);
+}
+.nav{
+  max-width:1240px;margin:0 auto;padding:0 32px;
+  height:76px;display:flex;align-items:center;justify-content:space-between;
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand .mark{width:34px;height:34px;flex:none}
+.brand .name{display:flex;flex-direction:column;line-height:1.15}
+.brand .name b{font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:.16em}
+.brand .name i{font-style:normal;font-size:9px;letter-spacing:.34em;color:var(--gold);opacity:.85}
+.menu{display:flex;gap:38px}
+.menu a{
+  position:relative;font-size:14px;letter-spacing:.1em;color:#c8c6c0;
+  padding:6px 0;transition:color .3s;
+}
+.menu a::after{
+  content:"";position:absolute;left:0;bottom:0;height:1px;width:0;
+  background:var(--gold);transition:width .35s ease;
+}
+.menu a:hover{color:var(--gold-soft)}
+.menu a:hover::after{width:100%}
+.nav-cta{
+  font-size:12.5px;letter-spacing:.14em;padding:10px 20px;
+  border:1px solid var(--line);color:var(--gold-soft);
+  transition:background .3s,color .3s,border-color .3s;
+}
+.nav-cta:hover{background:var(--gold);color:#0a0b0d;border-color:var(--gold)}
+.burger{display:none;width:26px;height:16px;flex-direction:column;justify-content:space-between;cursor:pointer}
+.burger span{height:1px;background:var(--paper);display:block}
+
+/* ===== 首屏 ===== */
+.hero{
+  position:relative;min-height:calc(100svh - 76px);
+  display:flex;align-items:center;overflow:hidden;
+  padding:90px 32px 70px;
+}
+.hero-bg{position:absolute;inset:0;pointer-events:none}
+.hero-bg::before{
+  content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(680px 520px at 76% 26%,rgba(201,162,83,.16),transparent 62%),
+    radial-gradient(900px 620px at 12% 88%,rgba(52,84,120,.20),transparent 66%);
+}
+.grid-bg{
+  position:absolute;inset:0;
+  background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);
+  background-size:88px 88px;
+  mask-image:radial-gradient(circle at 50% 42%,#000 0%,transparent 72%);
+  -webkit-mask-image:radial-gradient(circle at 50% 42%,#000 0%,transparent 72%);
+}
+.hero-inner{position:relative;max-width:1240px;margin:0 auto;width:100%}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:12px;
+  font-size:11.5px;letter-spacing:.42em;color:var(--gold);
+  margin-bottom:34px;
+}
+.eyebrow::before{content:"";width:44px;height:1px;background:var(--gold);opacity:.6}
+h1{
+  font-family:var(--serif);font-weight:900;
+  font-size:clamp(56px,10.4vw,140px);
+  line-height:.98;letter-spacing:.02em;
+  background:linear-gradient(175deg,#fdfaf2 8%,#d9c79c 52%,#8a7238 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.hero h1 span{display:block}
+.hero h1 .en{
+  font-family:var(--sans);font-weight:200;font-size:clamp(12px,1.5vw,17px);
+  letter-spacing:.62em;color:#8d8b85;margin-top:26px;
+  -webkit-text-fill-color:#8d8b85;
+}
+.hero p.lead{
+  max-width:560px;margin-top:34px;font-size:16px;color:#b6b3ac;font-weight:300;
+  line-height:2;
+}
+.hero-actions{display:flex;align-items:center;gap:18px;margin-top:48px;flex-wrap:wrap}
+.btn-primary{
+  display:inline-flex;align-items:center;gap:12px;
+  padding:15px 34px;background:var(--gold);color:#0a0b0d;
+  font-size:13.5px;letter-spacing:.16em;font-weight:500;
+  transition:transform .3s,box-shadow .3s,background .3s;
+}
+.btn-primary:hover{background:var(--gold-soft);transform:translateY(-2px);box-shadow:0 14px 34px rgba(201,162,83,.28)}
+.btn-ghost{
+  display:inline-flex;align-items:center;gap:10px;
+  padding:15px 30px;border:1px solid rgba(255,255,255,.16);
+  font-size:13.5px;letter-spacing:.14em;color:#d8d5ce;
+  transition:border-color .3s,color .3s,background .3s;
+}
+.btn-ghost:hover{border-color:var(--gold);color:var(--gold-soft);background:rgba(201,162,83,.06)}
+.hero-facts{
+  display:flex;gap:56px;flex-wrap:wrap;
+  margin-top:78px;padding-top:30px;border-top:1px solid rgba(255,255,255,.08);
+}
+.hero-facts div{display:flex;flex-direction:column;gap:6px}
+.hero-facts b{font-family:var(--serif);font-size:26px;font-weight:600;color:#f2eee4}
+.hero-facts span{font-size:11.5px;letter-spacing:.22em;color:#807e79}
+
+/* ===== 通用版块 ===== */
+section{position:relative}
+.wrap{max-width:1240px;margin:0 auto;padding:0 32px}
+.sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;flex-wrap:wrap;margin-bottom:64px}
+.sec-num{font-size:11.5px;letter-spacing:.34em;color:var(--gold);display:block;margin-bottom:16px}
+h2{
+  font-family:var(--serif);font-weight:700;line-height:1.3;
+  font-size:clamp(30px,4vw,46px);letter-spacing:.02em;
+}
+.sec-head p{max-width:420px;font-size:14.5px;color:#8f8d87;line-height:2}
+
+/* ===== 关于 ===== */
+.about{padding:130px 0 120px;border-top:1px solid rgba(255,255,255,.06)}
+.about-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:80px;align-items:start}
+.about-text p{font-size:16px;line-height:2.15;color:#bbb8b1;margin-bottom:26px}
+.about-text p strong{font-weight:500;color:#f2eee4}
+.about-text .sign{
+  margin-top:40px;padding-top:26px;border-top:1px solid var(--line);
+  display:flex;align-items:center;gap:16px;
+}
+.about-text .sign span{font-size:12px;letter-spacing:.2em;color:#7d7b76}
+.about-text .sign b{font-family:var(--serif);font-size:17px;color:var(--gold-soft);letter-spacing:.1em;font-weight:600}
+.values{display:flex;flex-direction:column;gap:1px;background:rgba(255,255,255,.08)}
+.value{
+  background:var(--ink);padding:30px 28px;
+  transition:background .35s,padding-left .35s;
+}
+.value:hover{background:var(--ink-3);padding-left:36px}
+.value-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.value-head b{font-family:var(--serif);font-size:20px;font-weight:600;color:#f0ece2}
+.value-head em{font-style:normal;font-size:10.5px;letter-spacing:.3em;color:var(--gold);opacity:.7}
+.value p{font-size:13.5px;color:#8b8983;line-height:1.95}
+
+/* ===== 产业 ===== */
+.business{padding:120px 0 130px;background:
+  radial-gradient(760px 420px at 84% 0%,rgba(201,162,83,.07),transparent 68%),
+  var(--ink-2);
+  border-top:1px solid rgba(255,255,255,.06);
+}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:rgba(255,255,255,.08)}
+.card{
+  position:relative;background:var(--ink-2);
+  padding:44px 34px 40px;overflow:hidden;
+  transition:background .4s;
+}
+.card::before{
+  content:"";position:absolute;left:0;top:0;width:100%;height:1px;
+  background:linear-gradient(90deg,var(--gold),transparent);
+  transform:scaleX(0);transform-origin:left;transition:transform .5s;
+}
+.card:hover{background:#0b0d11}
+.card:hover::before{transform:scaleX(1)}
+.card .no{font-size:11px;letter-spacing:.3em;color:#5f5d59;display:block;margin-bottom:26px}
+.card h3{font-family:var(--serif);font-size:22px;font-weight:600;letter-spacing:.04em;margin-bottom:8px}
+.card .en{font-size:10.5px;letter-spacing:.26em;color:var(--gold);opacity:.8;display:block;margin-bottom:22px}
+.card p{font-size:13.5px;color:#918f89;line-height:2}
+.card .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.card .tags span{
+  font-size:11px;letter-spacing:.08em;color:#a5a29b;
+  border:1px solid rgba(255,255,255,.12);padding:4px 10px;
+}
+
+/* ===== 数据 ===== */
+.numbers{padding:110px 0;border-top:1px solid rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.06)}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(255,255,255,.08)}
+.num{background:var(--ink);padding:46px 30px;text-align:center}
+.num b{
+  display:block;font-family:var(--serif);font-weight:700;
+  font-size:clamp(38px,4.6vw,58px);line-height:1;
+  background:linear-gradient(180deg,#f6f1e4,#b99b56);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.num b i{font-style:normal;font-size:.42em;margin-left:4px;letter-spacing:0}
+.num span{display:block;margin-top:16px;font-size:12px;letter-spacing:.24em;color:#807e79}
+
+/* ===== 历程 ===== */
+.timeline{padding:130px 0}
+.tl{position:relative;margin-top:20px;padding-left:12px}
+.tl::before{content:"";position:absolute;left:12px;top:8px;bottom:8px;width:1px;background:linear-gradient(180deg,var(--gold),rgba(201,162,83,.05))}
+.tl-item{position:relative;padding:0 0 52px 54px}
+.tl-item:last-child{padding-bottom:0}
+.tl-item::before{
+  content:"";position:absolute;left:7px;top:11px;width:11px;height:11px;
+  border-radius:50%;background:var(--ink);border:1px solid var(--gold);
+  box-shadow:0 0 0 5px rgba(201,162,83,.08);
+}
+.tl-item .yr{font-family:var(--serif);font-size:22px;color:var(--gold-soft);letter-spacing:.06em;display:block;margin-bottom:8px}
+.tl-item h4{font-size:16px;font-weight:500;color:#eae6dc;margin-bottom:8px;letter-spacing:.04em}
+.tl-item p{font-size:13.5px;color:#8a8882;max-width:620px;line-height:2}
+
+/* ===== 新闻 ===== */
+.news{padding:20px 0 130px}
+.news-list{border-top:1px solid rgba(255,255,255,.1)}
+.news-item{
+  display:grid;grid-template-columns:130px 1fr 120px;gap:32px;align-items:center;
+  padding:30px 6px;border-bottom:1px solid rgba(255,255,255,.1);
+  transition:background .35s,padding-left .35s;
+}
+.news-item:hover{background:rgba(255,255,255,.025);padding-left:18px}
+.news-item .date{font-size:12px;letter-spacing:.18em;color:#6f6d68}
+.news-item .title{font-size:15.5px;color:#dedad1;font-weight:400;line-height:1.7}
+.news-item .tag{
+  justify-self:end;font-size:11px;letter-spacing:.14em;color:var(--gold);
+  border:1px solid var(--line);padding:5px 12px;white-space:nowrap;
+}
+
+/* ===== 联系 ===== */
+.contact{padding:120px 0 100px;background:
+  radial-gradient(720px 420px at 50% 0%,rgba(201,162,83,.10),transparent 70%),var(--ink-2);
+  border-top:1px solid rgba(255,255,255,.06);text-align:center}
+.contact h2{margin-bottom:22px}
+.contact p{max-width:520px;margin:0 auto;color:#94928c;font-size:15px;line-height:2.1}
+.contact-info{display:flex;justify-content:center;gap:64px;flex-wrap:wrap;margin-top:56px}
+.contact-info div{display:flex;flex-direction:column;gap:8px}
+.contact-info span{font-size:11px;letter-spacing:.26em;color:#6f6d68}
+.contact-info b{font-family:var(--serif);font-size:17px;font-weight:500;color:#e8e4da;letter-spacing:.05em}
+
+.join-block{margin-top:46px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.join-tip{font-size:11.5px;letter-spacing:.18em;color:#6f6d68}
+
+/* ===== 页脚 ===== */
+footer{padding:56px 0 40px;border-top:1px solid rgba(255,255,255,.07);background:var(--ink)}
+.foot{display:flex;justify-content:space-between;align-items:flex-start;gap:40px;flex-wrap:wrap}
+.foot-brand{display:flex;flex-direction:column;gap:12px;max-width:420px}
+.foot-brand b{font-family:var(--serif);font-size:17px;letter-spacing:.16em;font-weight:700}
+.foot-brand span{font-size:12px;color:#6c6a66;line-height:1.9}
+.foot-links{display:flex;gap:34px;flex-wrap:wrap}
+.foot-links a{font-size:12.5px;color:#8a8882;letter-spacing:.08em;transition:color .3s}
+.foot-links a:hover{color:var(--gold-soft)}
+.copy{margin-top:44px;padding-top:24px;border-top:1px solid rgba(255,255,255,.06);
+  display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;
+  font-size:11.5px;color:#5e5c58;letter-spacing:.06em}
+
+/* ===== 动效 ===== */
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .85s cubic-bezier(.2,.7,.2,1),transform .85s cubic-bezier(.2,.7,.2,1)}
+.reveal.in{opacity:1;transform:none}
+
+/* ===== 回到顶部 ===== */
+#top{
+  position:fixed;right:26px;bottom:26px;width:46px;height:46px;
+  border:1px solid var(--line);background:rgba(16,18,22,.9);
+  color:var(--gold-soft);display:flex;align-items:center;justify-content:center;
+  cursor:pointer;opacity:0;pointer-events:none;transition:opacity .4s,background .3s,transform .3s;
+  backdrop-filter:blur(8px);z-index:90;
+}
+#top.show{opacity:1;pointer-events:auto}
+#top:hover{background:var(--gold);color:#0a0b0d;transform:translateY(-2px)}
+
+/* ===== 响应式 ===== */
+@media(max-width:980px){
+  .about-grid{grid-template-columns:1fr;gap:48px}
+  .cards{grid-template-columns:repeat(2,1fr)}
+  .nums{grid-template-columns:repeat(2,1fr)}
+  .news-item{grid-template-columns:1fr;gap:10px}
+  .news-item .tag{justify-self:start}
+}
+@media(max-width:720px){
+  .nav{padding:0 20px;height:66px}
+  .menu,.nav-cta{display:none}
+  .burger{display:flex}
+  .menu.open{
+    display:flex;flex-direction:column;gap:0;
+    position:absolute;top:66px;left:0;right:0;
+    background:rgba(10,11,13,.98);border-bottom:1px solid rgba(255,255,255,.08);
+    padding:12px 24px 22px;
+  }
+  .menu.open a{padding:14px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:15px}
+  .hero{padding:60px 20px 60px;min-height:auto}
+  .wrap{padding:0 20px}
+  .cards{grid-template-columns:1fr}
+  .hero-facts{gap:30px;margin-top:52px}
+  .hero-facts b{font-size:21px}
+  .about,.business,.timeline,.contact{padding-top:82px;padding-bottom:82px}
+  .contact-info{gap:34px}
+  .sec-head{margin-bottom:42px}
+}
+</style>
+</head>
+<body data-inspector-id="html:196e596a:6">
+
+<div id="progress" data-inspector-id="html:196e596a:7"></div>
+
+<!-- ===== 导航 ===== -->
+<header data-inspector-id="html:196e596a:8">
+  <nav class="nav" data-inspector-id="html:196e596a:9">
+    <a class="brand" href="#hero" aria-label="易氏集团首页" data-inspector-id="html:196e596a:10">
+      <svg class="mark" viewBox="0 0 48 48" fill="none" aria-hidden="true" data-inspector-id="html:196e596a:11">
+        <rect x="1" y="1" width="46" height="46" stroke="#c9a253" stroke-opacity=".55" data-inspector-id="html:196e596a:12"/>
+        <path d="M14 15h20M14 24h13M14 33h20" stroke="#c9a253" stroke-width="2.2" stroke-linecap="square" data-inspector-id="html:196e596a:13"/>
+        <circle cx="33" cy="24" r="3" stroke="#e2c88a" stroke-width="1.2" data-inspector-id="html:196e596a:14"/>
+      </svg>
+      <span class="name" data-inspector-id="html:196e596a:15">
+        <b data-inspector-id="html:196e596a:16">易氏集团</b>
+        <i data-inspector-id="html:196e596a:17">YI&nbsp;HOLDINGS</i>
+      </span>
+    </a>
+    <div class="menu" id="menu" data-inspector-id="html:196e596a:18">
+      <a href="#about" data-inspector-id="html:196e596a:19">关于易氏</a>
+      <a href="#business" data-inspector-id="html:196e596a:20">产业矩阵</a>
+      <a href="#numbers" data-inspector-id="html:196e596a:21">集团数据</a>
+      <a href="#history" data-inspector-id="html:196e596a:22">发展历程</a>
+      <a href="#contact" data-inspector-id="html:196e596a:23">联系我们</a>
+    </div>
+    <a class="nav-cta" href="#contact" data-inspector-id="html:196e596a:24">合作洽谈</a>
+    <div class="burger" id="burger" aria-label="展开菜单" data-inspector-id="html:196e596a:25"><span data-inspector-id="html:196e596a:26"></span><span data-inspector-id="html:196e596a:27"></span><span data-inspector-id="html:196e596a:28"></span></div>
+  </nav>
+</header>
+
+<!-- ===== 首屏 ===== -->
+<section class="hero" id="hero" data-inspector-id="html:196e596a:29">
+  <div class="hero-bg" data-inspector-id="html:196e596a:30">
+    <div class="grid-bg" data-inspector-id="html:196e596a:31"></div>
+  </div>
+  <div class="hero-inner" data-inspector-id="html:196e596a:32">
+    <span class="eyebrow reveal" data-inspector-id="html:196e596a:33">EST. 1998 · 一家庞大的跨国集团</span>
+    <h1 class="reveal" data-inspector-id="html:196e596a:34">
+      <span data-inspector-id="html:196e596a:35">易氏集团</span>
+      <span class="en" data-inspector-id="html:196e596a:36">YI&nbsp;HOLDINGS&nbsp;&nbsp;GROUP</span>
+    </h1>
+    <p class="lead reveal" data-inspector-id="html:196e596a:37">以易为尺，丈量未来。我们相信，真正庞大的企业不靠数字堆砌，而靠每一次把想象变成现实的耐心。</p>
+    <div class="hero-actions reveal" data-inspector-id="html:196e596a:38">
+      <a class="btn-primary" href="#business" data-inspector-id="html:196e596a:39"><span data-inspector-id="html:196e596a:40">探索产业版图</span><span data-inspector-id="html:196e596a:41">→</span></a>
+      <a class="btn-ghost" href="#about" data-inspector-id="html:196e596a:42"><span data-inspector-id="html:196e596a:43">了解易氏</span></a>
+    </div>
+    <div class="hero-facts reveal" data-inspector-id="html:196e596a:44">
+      <div data-inspector-id="html:196e596a:45"><b data-inspector-id="html:196e596a:46">1998</b><span data-inspector-id="html:196e596a:47">集团创立</span></div>
+      <div data-inspector-id="html:196e596a:48"><b data-inspector-id="html:196e596a:49">6</b><span data-inspector-id="html:196e596a:50">核心产业板块</span></div>
+      <div data-inspector-id="html:196e596a:51"><b data-inspector-id="html:196e596a:52">66</b><span data-inspector-id="html:196e596a:53">业务覆盖国家与地区</span></div>
+      <div data-inspector-id="html:196e596a:54"><b data-inspector-id="html:196e596a:55">12.6&nbsp;万</b><span data-inspector-id="html:196e596a:56">全球员工</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 关于 ===== -->
+<section class="about" id="about" data-inspector-id="html:196e596a:57">
+  <div class="wrap" data-inspector-id="html:196e596a:58">
+    <div class="sec-head reveal" data-inspector-id="html:196e596a:59">
+      <div data-inspector-id="html:196e596a:60">
+        <span class="sec-num" data-inspector-id="html:196e596a:61">01 / 关于易氏</span>
+        <h2 data-inspector-id="html:196e596a:62">把长远的生意，<br data-inspector-id="html:196e596a:63">做成长期的事业</h2>
+      </div>
+      <p data-inspector-id="html:196e596a:64">易氏集团是一家以能源、制造、数字科技与文化旅行为核心的综合性控股集团，总部设于虚构的「易城」。</p>
+    </div>
+    <div class="about-grid" data-inspector-id="html:196e596a:65">
+      <div class="about-text reveal" data-inspector-id="html:196e596a:66">
+        <p data-inspector-id="html:196e596a:67">易氏集团创立于 1998 年，从一个不足二十人的小型贸易行起步。三十余年间，集团始终遵循同一条朴素的原则：<strong data-inspector-id="html:196e596a:68">先把它做对，再把它做大</strong>。</p>
+        <p data-inspector-id="html:196e596a:69">今天的易氏，业务横跨能源与新材料、高端制造、数字科技、医疗健康、文化旅行与航天探索六大板块，在全球 66 个国家与地区设有分支机构。但我们衡量自己的方式，从来不是资产表上的零的个数。</p>
+        <p data-inspector-id="html:196e596a:70">我们更在意：一座工厂是否让所在的城市变得更好，一项技术是否让普通人的一天轻一点，一段旅程是否值得被记住。</p>
+        <div class="sign" data-inspector-id="html:196e596a:71">
+          <span data-inspector-id="html:196e596a:72">集团总裁</span>
+          <b data-inspector-id="html:196e596a:73">易洲泽</b>
+        </div>
+      </div>
+      <div class="values reveal" data-inspector-id="html:196e596a:74">
+        <div class="value" data-inspector-id="html:196e596a:75">
+          <div class="value-head" data-inspector-id="html:196e596a:76"><b data-inspector-id="html:196e596a:77">守拙</b><em data-inspector-id="html:196e596a:78">HONEST</em></div>
+          <p data-inspector-id="html:196e596a:79"><span data-inspector-id="html:196e596a:80">不追风口，只做难而正确的事。慢一点，但每一步都算数。</span></p>
+        </div>
+        <div class="value" data-inspector-id="html:196e596a:81">
+          <div class="value-head" data-inspector-id="html:196e596a:82"><b data-inspector-id="html:196e596a:83">致远</b><em data-inspector-id="html:196e596a:84">FAR-SIGHTED</em></div>
+          <p data-inspector-id="html:196e596a:85"><span data-inspector-id="html:196e596a:86">以十年为单位思考，以季度为单位交付。</span></p>
+        </div>
+        <div class="value" data-inspector-id="html:196e596a:87">
+          <div class="value-head" data-inspector-id="html:196e596a:88"><b data-inspector-id="html:196e596a:89">共生</b><em data-inspector-id="html:196e596a:90">SYMBIOSIS</em></div>
+          <p data-inspector-id="html:196e596a:91"><span data-inspector-id="html:196e596a:92">员工、伙伴、社区与自然，都是集团的股东。</span></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 产业 ===== -->
+<section class="business" id="business" data-inspector-id="html:196e596a:93">
+  <div class="wrap" data-inspector-id="html:196e596a:94">
+    <div class="sec-head reveal" data-inspector-id="html:196e596a:95">
+      <div data-inspector-id="html:196e596a:96">
+        <span class="sec-num" data-inspector-id="html:196e596a:97">02 / 产业矩阵</span>
+        <h2 data-inspector-id="html:196e596a:98">六大板块，<br data-inspector-id="html:196e596a:99">一条完整的价值链</h2>
+      </div>
+      <p data-inspector-id="html:196e596a:100">从地下的能源到天上的卫星，易氏试图在看似无关的行业之间，建立真正的连接。</p>
+    </div>
+    <div class="cards" data-inspector-id="html:196e596a:101">
+      <div class="card reveal" data-inspector-id="html:196e596a:102">
+        <span class="no" data-inspector-id="html:196e596a:103">01</span>
+        <h3 data-inspector-id="html:196e596a:104">易氏能源</h3>
+        <span class="en" data-inspector-id="html:196e596a:105">YI ENERGY</span>
+        <p data-inspector-id="html:196e596a:106"><span data-inspector-id="html:196e596a:107">覆盖清洁发电、储能系统与新型材料，运营全球 41 座风、光、储一体化电站。</span></p>
+        <div class="tags" data-inspector-id="html:196e596a:108"><span data-inspector-id="html:196e596a:109">清洁能源</span><span data-inspector-id="html:196e596a:110">储能</span><span data-inspector-id="html:196e596a:111">新材料</span></div>
+      </div>
+      <div class="card reveal" data-inspector-id="html:196e596a:112">
+        <span class="no" data-inspector-id="html:196e596a:113">02</span>
+        <h3 data-inspector-id="html:196e596a:114">易氏智造</h3>
+        <span class="en" data-inspector-id="html:196e596a:115">YI INDUSTRIES</span>
+        <p data-inspector-id="html:196e596a:116"><span data-inspector-id="html:196e596a:117">高端装备与精密部件制造商，为全球 300 余家工业客户提供柔性产线与核心模组。</span></p>
+        <div class="tags" data-inspector-id="html:196e596a:118"><span data-inspector-id="html:196e596a:119">精密制造</span><span data-inspector-id="html:196e596a:120">工业自动化</span></div>
+      </div>
+      <div class="card reveal" data-inspector-id="html:196e596a:121">
+        <span class="no" data-inspector-id="html:196e596a:122">03</span>
+        <h3 data-inspector-id="html:196e596a:123">易氏数科</h3>
+        <span class="en" data-inspector-id="html:196e596a:124">YI DIGITAL</span>
+        <p data-inspector-id="html:196e596a:125"><span data-inspector-id="html:196e596a:126">企业级云、工业软件与数据智能，帮助传统产业完成一次安静的数字化升级。</span></p>
+        <div class="tags" data-inspector-id="html:196e596a:127"><span data-inspector-id="html:196e596a:128">云计算</span><span data-inspector-id="html:196e596a:129">工业软件</span><span data-inspector-id="html:196e596a:130">数据智能</span></div>
+      </div>
+      <div class="card reveal" data-inspector-id="html:196e596a:131">
+        <span class="no" data-inspector-id="html:196e596a:132">04</span>
+        <h3 data-inspector-id="html:196e596a:133">易氏健康</h3>
+        <span class="en" data-inspector-id="html:196e596a:134">YI HEALTH</span>
+        <p data-inspector-id="html:196e596a:135"><span data-inspector-id="html:196e596a:136">聚焦创新医疗器械与基层医疗服务网络，让优质医疗资源下沉到县与乡镇。</span></p>
+        <div class="tags" data-inspector-id="html:196e596a:137"><span data-inspector-id="html:196e596a:138">医疗器械</span><span data-inspector-id="html:196e596a:139">基层医疗</span></div>
+      </div>
+      <div class="card reveal" data-inspector-id="html:196e596a:140">
+        <span class="no" data-inspector-id="html:196e596a:141">05</span>
+        <h3 data-inspector-id="html:196e596a:142">易氏文旅</h3>
+        <span class="en" data-inspector-id="html:196e596a:143">YI CULTURE</span>
+        <p data-inspector-id="html:196e596a:144"><span data-inspector-id="html:196e596a:145">运营山野度假村落、城市文化空间与非遗工坊，把停留做成一门慢生意。</span></p>
+        <div class="tags" data-inspector-id="html:196e596a:146"><span data-inspector-id="html:196e596a:147">度假村落</span><span data-inspector-id="html:196e596a:148">文化空间</span><span data-inspector-id="html:196e596a:149">非遗活化</span></div>
+      </div>
+      <div class="card reveal" data-inspector-id="html:196e596a:150">
+        <span class="no" data-inspector-id="html:196e596a:151">06</span>
+        <h3 data-inspector-id="html:196e596a:152">易氏航天</h3>
+        <span class="en" data-inspector-id="html:196e596a:153">YI AEROSPACE</span>
+        <p data-inspector-id="html:196e596a:154"><span data-inspector-id="html:196e596a:155">商业遥感卫星与低轨物联网星座，为农业、气象与应急提供分钟级地球观测。</span></p>
+        <div class="tags" data-inspector-id="html:196e596a:156"><span data-inspector-id="html:196e596a:157">遥感卫星</span><span data-inspector-id="html:196e596a:158">卫星物联网</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 数据 ===== -->
+<section class="numbers" id="numbers" data-inspector-id="html:196e596a:159">
+  <div class="wrap" data-inspector-id="html:196e596a:160">
+    <div class="sec-head reveal" style="margin-bottom:48px" data-inspector-id="html:196e596a:161">
+      <div data-inspector-id="html:196e596a:162">
+        <span class="sec-num" data-inspector-id="html:196e596a:163">03 / 集团数据</span>
+        <h2 data-inspector-id="html:196e596a:164">一些并不重要的数字</h2>
+      </div>
+      <p data-inspector-id="html:196e596a:165">以下数据来自易氏集团《2025 年度报告》（虚构版本），仅供页面演示。</p>
+    </div>
+    <div class="nums" data-inspector-id="html:196e596a:166">
+      <div class="num reveal" data-inspector-id="html:196e596a:167"><b data-num="8888" data-inspector-id="html:196e596a:168">0</b><span data-inspector-id="html:196e596a:169">总资产（亿元）</span></div>
+      <div class="num reveal" data-inspector-id="html:196e596a:170"><b data-num="1024" data-inspector-id="html:196e596a:171">0</b><span data-inspector-id="html:196e596a:172">年度营收（亿元）</span></div>
+      <div class="num reveal" data-inspector-id="html:196e596a:173"><b data-num="126" data-inspector-id="html:196e596a:174">0</b><span data-inspector-id="html:196e596a:175">全球员工（千人）</span></div>
+      <div class="num reveal" data-inspector-id="html:196e596a:176"><b data-num="66" data-inspector-id="html:196e596a:177">0</b><span data-inspector-id="html:196e596a:178">覆盖国家与地区</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 历程 ===== -->
+<section class="timeline" id="history" data-inspector-id="html:196e596a:179">
+  <div class="wrap" data-inspector-id="html:196e596a:180">
+    <div class="sec-head reveal" data-inspector-id="html:196e596a:181">
+      <div data-inspector-id="html:196e596a:182">
+        <span class="sec-num" data-inspector-id="html:196e596a:183">04 / 发展历程</span>
+        <h2 data-inspector-id="html:196e596a:184">二十八年，<br data-inspector-id="html:196e596a:185">只走了三小步</h2>
+      </div>
+      <p data-inspector-id="html:196e596a:186">从一间 40 平米的办公室，到今天横跨六大板块的产业网络。</p>
+    </div>
+    <div class="tl" data-inspector-id="html:196e596a:187">
+      <div class="tl-item reveal" data-inspector-id="html:196e596a:188">
+        <span class="yr" data-inspector-id="html:196e596a:189">1998</span>
+        <h4 data-inspector-id="html:196e596a:190">易氏贸易行成立</h4>
+        <p data-inspector-id="html:196e596a:191"><span data-inspector-id="html:196e596a:192">七个人，一间 40 平米的办公室，第一笔订单是一批五金配件。</span></p>
+      </div>
+      <div class="tl-item reveal" data-inspector-id="html:196e596a:193">
+        <span class="yr" data-inspector-id="html:196e596a:194">2006</span>
+        <h4 data-inspector-id="html:196e596a:195">进入能源领域</h4>
+        <p data-inspector-id="html:196e596a:196"><span data-inspector-id="html:196e596a:197">建成第一座风电场，装机容量 4.9 万千瓦，此后二十年再未离开这条赛道。</span></p>
+      </div>
+      <div class="tl-item reveal" data-inspector-id="html:196e596a:198">
+        <span class="yr" data-inspector-id="html:196e596a:199">2013</span>
+        <h4 data-inspector-id="html:196e596a:200">成立智造与数科板块</h4>
+        <p data-inspector-id="html:196e596a:201"><span data-inspector-id="html:196e596a:202">以「制造 + 软件」双线布局，开始向工业客户提供整体解决方案。</span></p>
+      </div>
+      <div class="tl-item reveal" data-inspector-id="html:196e596a:203">
+        <span class="yr" data-inspector-id="html:196e596a:204">2018</span>
+        <h4 data-inspector-id="html:196e596a:205">启动「山野计划」</h4>
+        <p data-inspector-id="html:196e596a:206"><span data-inspector-id="html:196e596a:207">在十二个县域改建老村落，做成了易氏文旅的第一批度假村落。</span></p>
+      </div>
+      <div class="tl-item reveal" data-inspector-id="html:196e596a:208">
+        <span class="yr" data-inspector-id="html:196e596a:209">2023</span>
+        <h4 data-inspector-id="html:196e596a:210">首发遥感星座</h4>
+        <p data-inspector-id="html:196e596a:211"><span data-inspector-id="html:196e596a:212">六颗高分辨率遥感卫星入轨，为农业与应急提供分钟级地球观测能力。</span></p>
+      </div>
+      <div class="tl-item reveal" data-inspector-id="html:196e596a:213">
+        <span class="yr" data-inspector-id="html:196e596a:214">2026</span>
+        <h4 data-inspector-id="html:196e596a:215">易氏控股完成重组</h4>
+        <p data-inspector-id="html:196e596a:216"><span data-inspector-id="html:196e596a:217">六大板块整合为统一的产业控股平台，进入「一个易氏」的新阶段。</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 新闻 ===== -->
+<section class="news" data-inspector-id="html:196e596a:218">
+  <div class="wrap" data-inspector-id="html:196e596a:219">
+    <div class="sec-head reveal" data-inspector-id="html:196e596a:220">
+      <div data-inspector-id="html:196e596a:221">
+        <span class="sec-num" data-inspector-id="html:196e596a:222">05 / 集团动态</span>
+        <h2 data-inspector-id="html:196e596a:223">最近的几件事</h2>
+      </div>
+    </div>
+    <div class="news-list" data-inspector-id="html:196e596a:224">
+      <a class="news-item reveal" href="#contact" data-inspector-id="html:196e596a:225">
+        <span class="date" data-inspector-id="html:196e596a:226">2026.11.08</span>
+        <span class="title" data-inspector-id="html:196e596a:227">易氏能源第五座「风光储」一体化电站并网发电，年减碳约 62 万吨</span>
+        <span class="tag" data-inspector-id="html:196e596a:228">集团要闻</span>
+      </a>
+      <a class="news-item reveal" href="#contact" data-inspector-id="html:196e596a:229">
+        <span class="date" data-inspector-id="html:196e596a:230">2026.09.21</span>
+        <span class="title" data-inspector-id="html:196e596a:231">易氏数科发布工业智能体平台「易枢 2.0」，已接入 180 条产线</span>
+        <span class="tag" data-inspector-id="html:196e596a:232">产品发布</span>
+      </a>
+      <a class="news-item reveal" href="#contact" data-inspector-id="html:196e596a:233">
+        <span class="date" data-inspector-id="html:196e596a:234">2026.07.03</span>
+        <span class="title" data-inspector-id="html:196e596a:235">「山野计划」第七期落地，易氏文旅新增四座县域度假村落</span>
+        <span class="tag" data-inspector-id="html:196e596a:236">社会责任</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 联系 ===== -->
+<section class="contact" id="contact" data-inspector-id="html:196e596a:237">
+  <div class="wrap" data-inspector-id="html:196e596a:238">
+    <span class="sec-num reveal" data-inspector-id="html:196e596a:239">06 / 联系我们</span>
+    <h2 class="reveal" data-inspector-id="html:196e596a:240">期待与您，<br data-inspector-id="html:196e596a:241">一起把一件事做长</h2>
+    <p class="reveal" data-inspector-id="html:196e596a:242">无论是产业合作、技术共创还是媒体联络，易氏集团都欢迎一次坦诚的对话。我们通常会在两个工作日内回复。</p>
+    <div class="contact-info reveal" data-inspector-id="html:196e596a:243">
+      <div data-inspector-id="html:196e596a:244"><span data-inspector-id="html:196e596a:245">集团总机</span><b data-inspector-id="html:196e596a:246">+86 000-8888-8888</b></div>
+      <div data-inspector-id="html:196e596a:247"><span data-inspector-id="html:196e596a:248">商务合作</span><b data-inspector-id="html:196e596a:249">partner@yi-holdings.example</b></div>
+      <div data-inspector-id="html:196e596a:250"><span data-inspector-id="html:196e596a:251">集团总部</span><b data-inspector-id="html:196e596a:252">易城 · 易氏中心 88 层</b></div>
+    </div>
+    <div class="join-block reveal" data-inspector-id="html:196e596a:253">
+      <a class="btn-primary" href="https://qm.qq.com/q/iZ3salgpZC" target="_blank" rel="noopener" data-inspector-id="html:196e596a:254"><span data-inspector-id="html:196e596a:255">加入易氏集团 QQ 群</span><span data-inspector-id="html:196e596a:256">→</span></a>
+      <span class="join-tip" data-inspector-id="html:196e596a:257">扫码或点击链接，与集团伙伴在线交流</span>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 页脚 ===== -->
+<footer data-inspector-id="html:196e596a:258">
+  <div class="wrap" data-inspector-id="html:196e596a:259">
+    <div class="foot" data-inspector-id="html:196e596a:260">
+      <div class="foot-brand" data-inspector-id="html:196e596a:261">
+        <b data-inspector-id="html:196e596a:262">易氏集团</b>
+        <span data-inspector-id="html:196e596a:263">YI HOLDINGS GROUP<br data-inspector-id="html:196e596a:264">以易为尺，丈量未来。</span>
+        <span style="color:#8a7238" data-inspector-id="html:196e596a:265">※ 本网站为虚构作品，易氏集团及其下属机构、人物、数据均不存在。</span>
+      </div>
+      <div class="foot-links" data-inspector-id="html:196e596a:266">
+        <a href="#about" data-inspector-id="html:196e596a:267">关于易氏</a>
+        <a href="#business" data-inspector-id="html:196e596a:268">产业矩阵</a>
+        <a href="#numbers" data-inspector-id="html:196e596a:269">集团数据</a>
+        <a href="#history" data-inspector-id="html:196e596a:270">发展历程</a>
+        <a href="#contact" data-inspector-id="html:196e596a:271">联系我们</a>
+        <a href="https://qm.qq.com/q/iZ3salgpZC" target="_blank" rel="noopener" data-inspector-id="html:196e596a:272">QQ 交流群</a>
+      </div>
+    </div>
+    <div class="copy" data-inspector-id="html:196e596a:273">
+      <span data-inspector-id="html:196e596a:274">© 1998–2026 易氏集团（虚构）· 保留所有想象</span>
+      <span data-inspector-id="html:196e596a:275">浙ICP备 00000000 号（示例）</span>
+    </div>
+  </div>
+</footer>
+
+<button id="top" aria-label="回到顶部" data-inspector-id="html:196e596a:276">↑</button>
+
+<script>
+(function(){
+  /* 滚动进度 */
+  var bar = document.getElementById('progress');
+  var topBtn = document.getElementById('top');
+  function onScroll(){
+    var h = document.documentElement.scrollHeight - window.innerHeight;
+    var p = h > 0 ? (window.scrollY / h) * 100 : 0;
+    bar.style.width = p + '%';
+    topBtn.classList.toggle('show', window.scrollY > 600);
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+
+  topBtn.addEventListener('click', function(){
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+
+  /* 移动端菜单 */
+  var burger = document.getElementById('burger');
+  var menu = document.getElementById('menu');
+  burger.addEventListener('click', function(){ menu.classList.toggle('open'); });
+  menu.addEventListener('click', function(e){
+    if(e.target.tagName === 'A') menu.classList.remove('open');
+  });
+
+  /* 数字滚动 */
+  function runCount(el){
+    var target = parseFloat(el.getAttribute('data-num'));
+    var dur = 1500, start = null;
+    function step(ts){
+      if(!start) start = ts;
+      var p = Math.min((ts - start) / dur, 1);
+      var eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = Math.round(target * eased).toLocaleString('en-US');
+      if(p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* 进入视口渐显 + 触发数字 */
+  var els = document.querySelectorAll('.reveal');
+  if('IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting){
+          en.target.classList.add('in');
+          var n = en.target.querySelector ? en.target.querySelector('b[data-num]') : null;
+          if(en.target.matches('.num') && !en.target.dataset.done){
+            en.target.dataset.done = '1';
+            var num = en.target.querySelector('b[data-num]');
+            if(num) runCount(num);
+          }
+          io.unobserve(en.target);
+        }
+      });
+    }, {threshold:0.16, rootMargin:'0px 0px -8% 0px'});
+    els.forEach(function(el, i){
+      el.style.transitionDelay = Math.min(i % 6 * 60, 300) + 'ms';
+      io.observe(el);
+    });
+  } else {
+    els.forEach(function(el){ el.classList.add('in'); });
+    document.querySelectorAll('b[data-num]').forEach(runCount);
+  }
+})();
+</script>
+</body>
+</html>
